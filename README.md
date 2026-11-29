@@ -1,9 +1,13 @@
-# Rumbo Viajes — viajes-diego-cruz-PFY2202
+# Rumbo Viajes — pruebas-unitarias-diego-cruz-PFY2202
 
-Aplicación React para una agencia de viajes (actividad sumativa, semana 5 de Desarrollo Frontend II, Duoc UC).
+Aplicación React para una agencia de viajes (Desarrollo Frontend II, Duoc UC).
 Permite explorar destinos y, al elegir uno, comparar vuelos y hoteles para armar un viaje con su total estimado.
 
-**Sitio publicado:** https://dcruz-00.github.io/viajes-diego-cruz-PFY2202/
+Este repositorio corresponde a la **semana 6 (pruebas unitarias)**: parte de la app de la semana 5
+([viajes-diego-cruz-PFY2202](https://github.com/dcruz-00/viajes-diego-cruz-PFY2202), con su historial de commits)
+y le agrega pruebas automatizadas con **Jest**, **React Testing Library** y **MSW**. Ver [Pruebas unitarias](#pruebas-unitarias).
+
+**Sitio publicado (semana 5):** https://dcruz-00.github.io/viajes-diego-cruz-PFY2202/
 
 - **API REST simulada:** lista los destinos con su país y actividades populares.
 - **API GraphQL simulada:** entrega los vuelos y hoteles de cada destino con precios, fechas y disponibilidad.
@@ -12,6 +16,7 @@ Permite explorar destinos y, al elegir uno, comparar vuelos y hoteles para armar
 ## Tecnologías
 
 React 19 · React Router 8 · Apollo Client 4 · graphql 17 · MSW 3 · Vite 8 · Tailwind CSS 4 · gh-pages
+Pruebas: Jest 30 · React Testing Library 16 · user-event 14 · jest-dom · jest-fixed-jsdom · babel-jest
 
 ## Cómo ejecutar
 
@@ -24,6 +29,8 @@ npm run build      # compila en dist/ (incluye 404.html)
 npm run preview    # sirve la compilación en local
 npm run deploy     # compila y publica dist/ en la rama gh-pages
 npm run lint
+npm test                 # pruebas unitarias e integradas (Jest)
+npm run test:cobertura   # pruebas + reporte de cobertura (texto y coverage/index.html)
 ```
 
 > `npm run preview` sirve el sitio en `http://localhost:4173/viajes-diego-cruz-PFY2202/` porque la compilación usa la ruta base del repositorio.
@@ -74,7 +81,10 @@ src/
   routes/       definición de rutas
   mocks/        datos, handlers REST y GraphQL, esquema y simulación de fallas
   utils/        formato de precios, fechas, plurales y reglas del viaje
+  test/         configuración de Jest, servidor MSW para Node, ayudas de render y datos de prueba
 ```
+
+Cada prueba está junto al archivo que prueba: `ListaVuelos.jsx` → `ListaVuelos.test.jsx`.
 
 ## Manejo de datos y errores
 
@@ -84,6 +94,62 @@ src/
 - **Validación:** además de que el JSON sea válido, se revisa que traiga los campos que la interfaz necesita.
 - **Mensajes:** un título distinto por tipo de fallo, botón Reintentar dentro de la misma sección y un enlace alternativo.
 - **Carga:** esqueletos con la forma del contenido, `aria-busy` en la región y aviso de los reintentos en curso.
+
+## Pruebas unitarias
+
+### Cobertura obtenida
+
+`npm run test:cobertura` · 24 archivos de prueba · 150 pruebas.
+
+| Métrica | Cobertura | Mínimo pedido |
+|---|---|---|
+| Sentencias (Stmts) | 99,18 % | 50 % |
+| Ramas (Branch) | 97,85 % | — |
+| Funciones (Funcs) | 100 % | 50 % |
+| Líneas (Lines) | 99,1 % | 50 % |
+
+Se mide todo `src/` salvo dos archivos que solo corren en el navegador:
+
+- `src/main.jsx`: arranca el *service worker* de MSW y monta la app con `BrowserRouter`. Las pruebas montan `App` directamente con `MemoryRouter`.
+- `src/mocks/browser.js`: crea el *worker* del navegador. En Node se usa `src/test/servidor.js`, con los **mismos handlers**.
+
+Líneas que quedan sin cubrir:
+
+- `graphql/cliente.js:9`: el `RetryLink` de Apollo 4 no recibe los errores GraphQL (llegan en la respuesta, no como error), así que esa rama no se ejecuta.
+- `api/cliente.js:57` y `api/consultas.js:99`: cancelación en medio de la lectura del JSON y una liberación que llega cuando ya hay un nuevo suscriptor; son resguardos ante carreras de tiempo.
+
+### Configuración
+
+| Pieza | Para qué |
+|---|---|
+| `jest` (en `package.json`) | Ejecuta las pruebas y mide la cobertura |
+| `babel.config.cjs` + `babel-jest` | Transforma el JSX. Vite no usa este archivo |
+| `jest-fixed-jsdom` | DOM simulado (jsdom) con `fetch`, `Request` y `Response` de Node, que MSW necesita |
+| `src/test/setup.js` | Activa los *matchers* de jest-dom, inicia MSW y reinicia el estado entre pruebas |
+| `msw/node` (`src/test/servidor.js`) | Responde las peticiones REST y GraphQL con los handlers de `src/mocks/` |
+| React Testing Library + user-event | Renderiza componentes y simula clics, escritura y selección como un usuario |
+
+Detalles:
+
+- **Jest corre en modo ESM** (`--experimental-vm-modules` en el script `test`): MSW 3 y React Router 8 solo se publican como módulos ES y no se pueden cargar con `require`. Por eso las pruebas importan `describe`, `test`, `expect` y `jest` desde `@jest/globals`.
+- **Una sola versión de `graphql`:** `moduleNameMapper` dirige `graphql` a su versión CommonJS. Desde Node 24.9, Jest carga los módulos ES con `require()` nativo, y `graphql-tag` (dependencia de Apollo) terminaba pidiendo `graphql/index.mjs` dentro de un ciclo de importaciones, lo que rompía todas las pruebas.
+- **Ninguna petición sale a la red:** `onUnhandledRequest: 'error'` hace fallar la prueba si una petición no tiene handler.
+- **Sin esperas artificiales:** `desactivarLatencia()` quita la demora de 700–900 ms de la API simulada. Las esperas entre reintentos (500 ms y 1 s) sí se mantienen en las pruebas de integración; en las del almacén de consultas se adelantan con temporizadores falsos (`jest.useFakeTimers`).
+- **Estado limpio:** después de cada prueba se vacían la caché REST y la de Apollo, y las dos APIs vuelven al modo «Normal».
+- **Fallas con la misma API simulada:** las pruebas activan los modos del panel con `cambiarModo('rest', 'servidor')`, o reemplazan una respuesta puntual con `servidor.use(...)` (en `api/cliente.test.js`).
+
+### Qué se prueba
+
+| Tipo | Archivos | Qué verifica |
+|---|---|---|
+| Unitarias (lógica) | `utils/*.test.js`, `api/validacion`, `api/errores`, `graphql/validacion`, `graphql/errores` | Formato de precios y fechas, plurales, búsqueda sin tildes, noches y compatibilidad de fechas, validación de estructura, traducción de errores de Apollo |
+| Cliente HTTP | `api/cliente.test.js` | 404 con y sin mensaje, 4xx, 5xx, falla de red, JSON ilegible y cancelación |
+| Almacén de consultas | `api/consultas.test.js` | Deduplicación, caché de 5 min, reintentos con 500 ms y 1 s, máximo de intentos, cancelación al desmontar, StrictMode, invalidación y límite de 20 entradas |
+| API simulada | `api/destinos.test.js`, `mocks/simulacion.test.js`, `mocks/esquema.test.js` | Respuestas de los handlers REST, cada modo de falla y el esquema GraphQL (campos pedidos, `NOT_FOUND`, validación) |
+| Componentes (RTL) | `components/*.test.jsx` | Lo que ve el usuario en cada estado: elegido, agotado, fuera de fechas, vacío, total, títulos de error, Reintentar |
+| Integración (RTL + MSW) | `App.test.jsx`, `pages/*.test.jsx`, `OpcionesViaje.test.jsx`, `PanelFallas.test.jsx` | Rutas y navegación, carga → datos, búsqueda, armado del viaje con el total, reintentos automáticos, errores de REST y GraphQL y recuperación con Reintentar |
+
+De los casos manuales de la tabla siguiente, los casos 1 a 15 también están automatizados (el 3 sin contar las peticiones y el 10 solo en REST). El 16 (respuesta lenta) depende del tiempo real y el 17 (enlace profundo) del sitio publicado, así que se revisan a mano.
 
 ## Casos de prueba
 
