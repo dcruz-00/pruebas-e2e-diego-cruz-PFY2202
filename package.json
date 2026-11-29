@@ -52,6 +52,9 @@
     "extensionsToTreatAsEsm": [
       ".jsx"
     ],
+    "moduleNameMapper": {
+      "^graphql$": "<rootDir>/node_modules/graphql/index.js"
+    },
     "setupFilesAfterEnv": [
       "<rootDir>/src/test/setup.js"
     ],
