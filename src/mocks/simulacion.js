@@ -17,6 +17,15 @@ export const MODOS = [
 
 const FALLAS_TRANSITORIAS = 2
 
+// Latencia de la red simulada. Las pruebas la desactivan para no esperar en cada respuesta.
+let conLatencia = true
+
+export function desactivarLatencia() {
+  conLatencia = false
+}
+
+export const esperarLatencia = (ms) => delay(conLatencia ? ms : 0)
+
 const modos = { rest: 'normal', graphql: 'normal' }
 const fallasPendientes = { rest: 0, graphql: 0 }
 
@@ -33,7 +42,7 @@ export const debeOmitirCampos = (api) => modos[api] === 'incompleta'
 export async function simularFalla(api) {
   switch (modos[api]) {
     case 'lenta':
-      await delay(4000)
+      await esperarLatencia(4000)
       return null
     case 'red':
       return HttpResponse.error()

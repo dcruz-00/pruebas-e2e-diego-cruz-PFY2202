@@ -1,7 +1,6 @@
-import { delay } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 import { destinos } from './datos.js'
-import { debeOmitirCampos, simularFalla } from './simulacion.js'
+import { debeOmitirCampos, esperarLatencia, simularFalla } from './simulacion.js'
 
 const LATENCIA_MS = 700
 
@@ -14,7 +13,7 @@ const sinDescripcion = ({ descripcion: _omitido, ...resto }) => resto
 
 export const restHandlers = [
   http.get('/api/destinos', async () => {
-    await delay(LATENCIA_MS)
+    await esperarLatencia(LATENCIA_MS)
     const falla = await simularFalla('rest')
     if (falla) {
       return falla
@@ -25,7 +24,7 @@ export const restHandlers = [
   }),
 
   http.get('/api/destinos/:id', async ({ params }) => {
-    await delay(LATENCIA_MS)
+    await esperarLatencia(LATENCIA_MS)
     const falla = await simularFalla('rest')
     if (falla) {
       return falla
