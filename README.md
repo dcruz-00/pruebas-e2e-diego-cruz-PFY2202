@@ -1,11 +1,15 @@
-# Rumbo Viajes — pruebas-unitarias-diego-cruz-PFY2202
+# Rumbo Viajes — pruebas-e2e-diego-cruz-PFY2202
 
 Aplicación React para una agencia de viajes (Desarrollo Frontend II, Duoc UC).
 Permite explorar destinos y, al elegir uno, comparar vuelos y hoteles para armar un viaje con su total estimado.
 
-Este repositorio corresponde a la **semana 6 (pruebas unitarias)**: parte de la app de la semana 5
-([viajes-diego-cruz-PFY2202](https://github.com/dcruz-00/viajes-diego-cruz-PFY2202), con su historial de commits)
-y le agrega pruebas automatizadas con **Jest**, **React Testing Library** y **MSW**. Ver [Pruebas unitarias](#pruebas-unitarias).
+Este repositorio corresponde a la **semana 7 (pruebas E2E)**: parte de la app de la semana 5
+([viajes-diego-cruz-PFY2202](https://github.com/dcruz-00/viajes-diego-cruz-PFY2202)) con las pruebas unitarias de la semana 6
+([pruebas-unitarias-diego-cruz-PFY2202](https://github.com/dcruz-00/pruebas-unitarias-diego-cruz-PFY2202)), con su historial de commits,
+y le agrega pruebas de extremo a extremo con **Cypress**.
+
+- Pruebas unitarias e integradas con **Jest**, **React Testing Library** y **MSW**: ver [Pruebas unitarias](#pruebas-unitarias).
+- Pruebas E2E con **Cypress**: ver [Pruebas E2E](#pruebas-e2e-cypress).
 
 **Sitio publicado (semana 5):** https://dcruz-00.github.io/viajes-diego-cruz-PFY2202/
 
@@ -16,7 +20,7 @@ y le agrega pruebas automatizadas con **Jest**, **React Testing Library** y **MS
 ## Tecnologías
 
 React 19 · React Router 8 · Apollo Client 4 · graphql 17 · MSW 3 · Vite 8 · Tailwind CSS 4 · gh-pages
-Pruebas: Jest 30 · React Testing Library 16 · user-event 14 · jest-dom · jest-fixed-jsdom · babel-jest
+Pruebas: Jest 30 · React Testing Library 16 · user-event 14 · jest-dom · jest-fixed-jsdom · babel-jest · Cypress 16 · start-server-and-test
 
 ## Cómo ejecutar
 
@@ -31,6 +35,8 @@ npm run deploy     # compila y publica dist/ en la rama gh-pages
 npm run lint
 npm test                 # pruebas unitarias e integradas (Jest)
 npm run test:cobertura   # pruebas + reporte de cobertura (texto y coverage/index.html)
+npm run test:e2e         # levanta npm run dev y ejecuta las pruebas E2E de Cypress sin interfaz
+npm run cy:open          # abre Cypress con interfaz (requiere npm run dev en otra terminal)
 ```
 
 > `npm run preview` sirve el sitio en `http://localhost:4173/viajes-diego-cruz-PFY2202/` porque la compilación usa la ruta base del repositorio.
@@ -103,10 +109,14 @@ Cada prueba está junto al archivo que prueba: `ListaVuelos.jsx` → `ListaVuelo
 
 | Métrica | Cobertura | Mínimo pedido |
 |---|---|---|
-| Sentencias (Stmts) | 99,18 % | 50 % |
+| Sentencias (Stmts) | 99,18 % | 60 % |
 | Ramas (Branch) | 97,85 % | — |
-| Funciones (Funcs) | 100 % | 50 % |
-| Líneas (Lines) | 99,1 % | 50 % |
+| Funciones (Funcs) | 100 % | 60 % |
+| Líneas (Lines) | 99,1 % | 60 % |
+
+Reporte HTML generado por `npm run test:cobertura` (`coverage/index.html`, no se sube al repositorio):
+
+![Reporte de cobertura de Jest](docs/capturas/cobertura-jest.png)
 
 Se mide todo `src/` salvo dos archivos que solo corren en el navegador:
 
@@ -150,6 +160,44 @@ Detalles:
 | Integración (RTL + MSW) | `App.test.jsx`, `pages/*.test.jsx`, `OpcionesViaje.test.jsx`, `PanelFallas.test.jsx` | Rutas y navegación, carga → datos, búsqueda, armado del viaje con el total, reintentos automáticos, errores de REST y GraphQL y recuperación con Reintentar |
 
 De los casos manuales de la tabla siguiente, los casos 1 a 15 también están automatizados (el 3 sin contar las peticiones y el 10 solo en REST). El 16 (respuesta lenta) depende del tiempo real y el 17 (enlace profundo) del sitio publicado, así que se revisan a mano.
+
+## Pruebas E2E (Cypress)
+
+Las pruebas E2E abren la app real en un navegador (servidor de desarrollo de Vite) y actúan como un usuario:
+visitan páginas, escriben, hacen clic y eligen opciones. La API simulada es la misma de la app: MSW responde dentro
+del navegador con su *service worker*, así que no hace falta otro servidor.
+
+### Cómo ejecutarlas
+
+```bash
+npm run test:e2e   # levanta npm run dev, espera a http://localhost:5173 y corre cypress run (sin interfaz)
+```
+
+Con interfaz, en dos terminales: `npm run dev` en una y `npm run cy:open` en la otra; elegir **E2E Testing**, un navegador y un archivo de pruebas.
+
+### Configuración
+
+| Pieza | Para qué |
+|---|---|
+| `cypress.config.js` | `baseUrl` del servidor de desarrollo y espera máxima de 10 s por comando (la API simulada tarda 700–900 ms por respuesta y, ante un error 5xx, reintenta 3 veces) |
+| `cypress/e2e/*.cy.js` | Una prueba por flujo |
+| `start-server-and-test` | Levanta `npm run dev`, espera a que responda, corre Cypress y cierra el servidor |
+
+### Qué se prueba
+
+| Archivo | Flujo del usuario | Qué verifica |
+|---|---|---|
+| `navegacion.cy.js` | Inicio → Explorar destinos → Madrid → Todos los destinos | Cambio de ruta, 7 destinos desde la API REST y detalle con país y moneda |
+| `busqueda.cy.js` | Buscar «PERU», luego «antártica» y Limpiar búsqueda | Filtro sin tildes ni mayúsculas, estado vacío y restauración del listado |
+| `armar-viaje.cy.js` | Cusco → vuelo AA 412 + Casa del Inca → Quitar hotel → vuelo CV 208 | Datos de la API GraphQL, total $935.990, total solo con vuelo y hotel bloqueado fuera de fechas |
+| `errores.cy.js` | Panel de fallas: REST → «Error del servidor» → Destinos → «Normal» | Error tras 3 intentos con Reintentar y recuperación automática al volver a «Normal» |
+
+Los selectores usan lo que ve el usuario (textos de botones y enlaces) y la estructura semántica de la página
+(`main`, `aside`, `nav`, `role="alert"`), sin depender de clases de estilo.
+
+### Resultado
+
+![Resultado de npm run test:e2e](docs/capturas/cypress-resultado.png)
 
 ## Casos de prueba
 
